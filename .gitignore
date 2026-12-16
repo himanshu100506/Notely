@@ -13,6 +13,11 @@ target/
 .DS_Store
 Thumbs.db
 
-# ===== Credentials — NEVER commit =====
+# ===== Credentials - NEVER commit =====
 **/db.properties
 !**/db.properties.example
+
+# ===== Local-only files =====
+notely_backup.sql
+ui-snapshots/
+presentation/.venv/

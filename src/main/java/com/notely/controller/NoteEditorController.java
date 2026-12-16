@@ -4,6 +4,7 @@ import com.notely.model.Folder;
 import com.notely.model.Note;
 import com.notely.model.Tag;
 import com.notely.util.*;
+import com.notely.service.Session;
 import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
@@ -75,11 +76,23 @@ public class NoteEditorController {
             new Thread(task).start();
         });
 
+        ToggleButton privateToggle = new ToggleButton("Private");
+        privateToggle.setSelected(note.isPrivate());
+        privateToggle.getStyleClass().addAll("button", "button-ghost");
+        privateToggle.selectedProperty().addListener((obs, oldValue, value) -> {
+            if (note.isPrivate() == value) return;
+            if (!value && !Session.getInstance().isPrivateUnlocked()) {
+                privateToggle.setSelected(oldValue);
+                main.runAfterPrivateUnlock(() -> savePrivateChange(privateToggle, oldValue, false));
+                return;
+            }
+            savePrivateChange(privateToggle, oldValue, value);
+        });
         MenuButton folderMenu = new MenuButton("Folder");
         folderMenu.getStyleClass().addAll("button", "button-ghost");
         refreshFolderMenu(folderMenu);
 
-        toolbar.getChildren().addAll(backBtn, tbSpacer, pinBtn, folderMenu);
+        toolbar.getChildren().addAll(backBtn, tbSpacer, pinBtn, privateToggle, folderMenu);
         view.setTop(toolbar);
 
         VBox editorArea = new VBox(0);
@@ -132,8 +145,33 @@ public class NoteEditorController {
         lastSavedContent = note.getContent() != null ? note.getContent() : "";
     }
 
+    private void savePrivateChange(ToggleButton toggle, boolean oldValue, boolean value) {
+        Task<Void> task = new Task<>() {
+            @Override protected Void call() throws SQLException {
+                main.getNoteService().setPrivate(note.getId(), value);
+                return null;
+            }
+            @Override protected void succeeded() {
+                note.setPrivate(value);
+                toggle.setSelected(value);
+                if (value) main.showToast("Moved to Private Pages");
+            }
+            @Override protected void failed() {
+                toggle.setSelected(oldValue);
+                main.showError("Failed to update privacy");
+            }
+        };
+        Thread worker = new Thread(task, "notely-update-privacy");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
     public BorderPane getView() {
         return view;
+    }
+
+    public boolean isPrivateNote() {
+        return note.isPrivate();
     }
 
     private void loadContent() {

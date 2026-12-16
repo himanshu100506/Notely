@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Notely Design System
  *
  * Color tokens are defined on .root using JavaFX looked-up colors.
@@ -8,7 +8,7 @@
  * Non-color values (font sizes, spacing, radii) are hardcoded per component
  * because JavaFX CSS does not support looked-up values for non-color properties.
  *
- * Provisional palette — pending Graphical design reference approval.
+ * Provisional palette â€” pending Graphical design reference approval.
  */
 
 /* ===== Color Tokens (Light Theme Defaults) ===== */
@@ -22,6 +22,17 @@
     -notely-text-primary: #1A1A1A;
     -notely-text-secondary: #6B6B6B;
     -notely-text-tertiary: #9B9B9B;
+
+    -notely-primary: #2563EB;
+    -notely-surface: #FFFFFF;
+    -notely-error: #C62828;
+    -notely-radius-small: 6;
+    -notely-radius: 8;
+    -notely-radius-card: 12;
+    -notely-space-xs: 4;
+    -notely-space-sm: 8;
+    -notely-space-md: 16;
+    -notely-space-lg: 24;
 
     -notely-accent: #2563EB;
     -notely-accent-hover: #1D4ED8;
@@ -602,3 +613,569 @@
     -fx-font-weight: bold;
     -fx-text-fill: -notely-text-primary;
 }
+
+
+/* ===== Authentication ===== */
+.root.auth-root {
+    -fx-background-color: #F5F6F8;
+    -fx-padding: 24;
+}
+
+.auth-card {
+    -fx-max-width: 400;
+    -fx-background-color: transparent;
+}
+
+.auth-card-surface {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 12;
+    -fx-border-color: #E2E5EA;
+    -fx-border-width: 1;
+    -fx-border-radius: 12;
+    -fx-effect: dropshadow(gaussian, rgba(20, 34, 55, 0.14), 18, 0.12, 0, 5);
+}
+
+.auth-card-content {
+    -fx-background-color: transparent;
+    -fx-spacing: 12;
+}
+
+.auth-heading {
+    -fx-padding: 0 0 12 0;
+}
+
+.auth-card-content .label {
+    -fx-text-fill: #1A1A1A;
+}
+
+.auth-title {
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1A1A1A;
+}
+
+.auth-subtitle {
+    -fx-font-size: 14px;
+    -fx-text-fill: #6B6B6B;
+}
+
+.auth-field-label {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #242833;
+}
+
+.auth-input {
+    -fx-min-height: 40;
+    -fx-pref-height: 40;
+    -fx-max-height: 40;
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #D4D9E2;
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 8 12;
+    -fx-font-size: 14px;
+    -fx-prompt-text-fill: #7A8290;
+    -fx-text-fill: #202530;
+}
+
+.auth-input:focused {
+    -fx-border-color: -notely-primary;
+    -fx-border-width: 1.5;
+    -fx-background-color: #FFFFFF;
+    -fx-effect: none;
+}
+
+.auth-input:disabled {
+    -fx-opacity: 0.72;
+}
+
+.auth-password-control {
+    -fx-min-height: 40;
+    -fx-pref-height: 40;
+    -fx-max-height: 40;
+    -fx-background-color: transparent;
+}
+
+.auth-password-control .auth-input {
+    -fx-padding: 8 62 8 12;
+}
+
+.password-toggle {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-background-radius: 6;
+    -fx-text-fill: -notely-primary;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 5 9;
+    -fx-cursor: hand;
+}
+
+.password-toggle:hover {
+    -fx-background-color: derive(-notely-primary, 88%);
+    -fx-text-fill: derive(-notely-primary, -12%);
+}
+
+.password-toggle:pressed {
+    -fx-background-color: derive(-notely-primary, 78%);
+}
+
+.auth-submit {
+    -fx-min-height: 40;
+    -fx-pref-height: 40;
+    -fx-max-height: 40;
+    -fx-background-color: -notely-primary;
+    -fx-text-fill: #FFFFFF;
+    -fx-border-color: transparent;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.auth-submit:hover {
+    -fx-background-color: derive(-notely-primary, -10%);
+}
+
+.auth-submit:pressed {
+    -fx-background-color: derive(-notely-primary, -20%);
+}
+
+.auth-submit:disabled {
+    -fx-background-color: derive(-notely-primary, 35%);
+    -fx-text-fill: #FFFFFF;
+    -fx-opacity: 1;
+}
+
+.auth-link {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 6 0 0 0;
+    -fx-text-fill: -notely-primary;
+    -fx-font-size: 13px;
+    -fx-underline: false;
+    -fx-cursor: hand;
+}
+
+.auth-link:hover {
+    -fx-underline: true;
+}
+
+.auth-link:focused {
+    -fx-underline: true;
+}
+
+.auth-error {
+    -fx-background-color: #FDEBEC;
+    -fx-background-radius: 8;
+    -fx-padding: 9 12;
+    -fx-text-fill: #B4232B;
+    -fx-font-size: 12px;
+    -fx-wrap-text: true;
+}
+
+.password-hint {
+    -fx-font-size: 12px;
+    -fx-text-fill: #687080;
+}
+
+.password-hint-valid {
+    -fx-text-fill: #18794E;
+}
+
+.private-disclosure {
+    -fx-font-size: 12px;
+    -fx-text-fill: -notely-text-secondary;
+}
+
+.private-unlock-dialog {
+    -fx-background-color: -notely-bg-primary;
+    -fx-pref-width: 420px;
+}
+
+.private-unlock-dialog > .content {
+    -fx-background-color: -notely-bg-primary;
+    -fx-padding: 20 24 24 24;
+}
+
+.private-unlock-content {
+    -fx-spacing: 12;
+    -fx-pref-width: 360px;
+}
+
+.private-unlock-content > .label {
+    -fx-text-fill: -notely-text-secondary;
+    -fx-wrap-text: true;
+}
+
+.private-unlock-content > .private-unlock-title {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -notely-text-primary;
+}
+
+.private-unlock-password {
+    -fx-pref-width: 360px;
+}
+
+.private-unlock-error {
+    -fx-background-color: #FDEBEC;
+    -fx-background-radius: 8;
+    -fx-padding: 8 12;
+    -fx-text-fill: #B4232B;
+    -fx-font-size: 12px;
+}
+
+.private-unlock-countdown {
+    -fx-text-fill: -notely-text-secondary;
+    -fx-font-size: 12px;
+}
+
+.private-unlock-submit {
+    -fx-min-width: 92px;
+}
+
+.private-toast {
+    -fx-background-color: -notely-text-primary;
+    -fx-background-radius: 8;
+    -fx-padding: 10 16;
+    -fx-text-fill: -notely-bg-primary;
+    -fx-font-size: 13px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.18), 10, 0.1, 0, 3);
+}
+
+/* ===== Sidebar and section polish ===== */
+.nav-item {
+    -fx-background-radius: 6;
+    -fx-background-insets: 0 8 0 8;
+    -fx-padding: 9 10;
+}
+
+.nav-item:hover {
+    -fx-background-color: -notely-accent-subtle;
+}
+
+.nav-item-active {
+    -fx-background-color: -notely-accent-subtle;
+}
+
+.sidebar-bottom {
+    -fx-padding: 8 8 0 8;
+}
+
+.sidebar-add-button {
+    -fx-font-size: 14px;
+    -fx-padding: 0 8;
+}
+
+.sidebar-folder-label {
+    -fx-font-size: 13px;
+}
+
+.sidebar-scroll {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+}
+
+.sidebar-user-chip {
+    -fx-padding: 8;
+    -fx-background-color: transparent;
+    -fx-background-radius: 8;
+}
+
+.user-avatar {
+    -fx-min-width: 32;
+    -fx-min-height: 32;
+    -fx-pref-width: 32;
+    -fx-pref-height: 32;
+    -fx-alignment: center;
+    -fx-background-color: -notely-accent-subtle;
+    -fx-background-radius: 999;
+    -fx-text-fill: -notely-primary;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.user-chip-name {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -notely-text-primary;
+}
+
+.user-chip-logout {
+    -fx-min-width: 34;
+    -fx-min-height: 34;
+    -fx-padding: 7;
+    -fx-background-radius: 6;
+    -fx-border-color: transparent;
+    -fx-background-color: transparent;
+}
+
+.user-chip-logout:hover {
+    -fx-background-color: -notely-accent-subtle;
+}
+
+.user-chip-logout .icon {
+    -fx-background-color: -notely-text-secondary;
+}
+
+.user-chip-logout:hover .icon {
+    -fx-background-color: -notely-primary;
+}
+
+.page-title {
+    -fx-font-size: 28px;
+}
+
+.section-title {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -notely-text-primary;
+}
+
+.note-list-item {
+    -fx-background-radius: 6;
+}
+
+.note-list-item:hover {
+    -fx-background-color: -notely-accent-subtle;
+}
+
+.empty-state {
+    -fx-alignment: center-left;
+    -fx-spacing: 10;
+    -fx-padding: 12 4;
+}
+
+.empty-state .icon {
+    -fx-background-color: -notely-text-tertiary;
+}
+
+.empty-state-label {
+    -fx-font-size: 13px;
+    -fx-text-fill: -notely-text-secondary;
+}
+
+
+/* ===== Home and navigation refresh ===== */
+.home-scroll {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-border-color: transparent;
+}
+
+.home-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.home-content {
+    -fx-background-color: -notely-bg-primary;
+}
+
+.home-count-subtitle {
+    -fx-font-size: 13px;
+    -fx-text-fill: -notely-text-secondary;
+}
+
+.home-new-note {
+    -fx-min-height: 40;
+    -fx-padding: 0 16;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+
+.section-title {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -notely-text-primary;
+}
+
+.note-list-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: normal;
+    -fx-text-fill: -notely-text-primary;
+}
+
+.note-list-title-empty {
+    -fx-font-style: italic;
+    -fx-text-fill: -notely-text-secondary;
+}
+
+.note-list-meta {
+    -fx-font-size: 12px;
+    -fx-text-fill: -notely-text-secondary;
+}
+
+.note-row-preview {
+    -fx-font-size: 12px;
+    -fx-text-fill: -notely-text-secondary;
+}
+
+.note-row-tags {
+    -fx-alignment: center-left;
+}
+
+.note-pinned-icon {
+    -fx-background-color: -notely-pin;
+}
+
+.note-private-icon {
+    -fx-background-color: -notely-text-secondary;
+}
+
+.note-list-item {
+    -fx-padding: 10 0 10 52;
+    -fx-background-radius: 8;
+    -fx-border-width: 0;
+}
+
+.note-list-item:hover {
+    -fx-background-color: -notely-bg-tertiary;
+}
+
+.tag-pill {
+    -fx-background-color: -notely-tag-bg;
+    -fx-border-color: -notely-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 999;
+    -fx-background-radius: 999;
+    -fx-padding: 4 10;
+    -fx-font-size: 12px;
+    -fx-text-fill: -notely-tag-text;
+}
+
+.tag-pill:hover {
+    -fx-background-color: -notely-bg-tertiary;
+    -fx-border-color: -notely-border;
+}
+
+.folder-grid {
+    -fx-hgap: 12;
+    -fx-vgap: 12;
+}
+
+.folder-card {
+    -fx-background-color: -notely-bg-primary;
+    -fx-border-color: -notely-border;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 14;
+}
+
+.folder-card:hover {
+    -fx-background-color: -notely-bg-primary;
+    -fx-border-color: -notely-border;
+    -fx-effect: dropshadow(gaussian, rgba(20, 34, 55, 0.12), 10, 0.12, 0, 3);
+    -fx-translate-y: -1;
+}
+
+.folder-card-name {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+
+.folder-card-count {
+    -fx-font-size: 12px;
+    -fx-text-fill: -notely-text-secondary;
+    -fx-padding: 0 0 0 26;
+}
+
+.sidebar-search-container {
+    -fx-min-height: 36;
+    -fx-pref-height: 36;
+    -fx-padding: 0 10;
+    -fx-background-color: -notely-bg-tertiary;
+    -fx-background-radius: 8;
+    -fx-border-color: transparent;
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+}
+
+.sidebar-search-focused {
+    -fx-border-color: derive(-notely-primary, 35%);
+}
+
+.sidebar-search-input {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-padding: 6 0;
+    -fx-font-size: 13px;
+    -fx-prompt-text-fill: -notely-text-tertiary;
+    -fx-text-fill: -notely-text-primary;
+}
+
+.sidebar-search-input:focused {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-effect: none;
+}
+
+.sidebar-search-icon {
+    -fx-background-color: -notely-text-secondary;
+}
+
+.sidebar-search-focused .sidebar-search-icon {
+    -fx-background-color: -notely-primary;
+}
+
+.sidebar-section-header {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.nav-item {
+    -fx-padding: 8 10;
+    -fx-background-radius: 6;
+    -fx-background-insets: 0 8;
+}
+
+.nav-item:hover {
+    -fx-background-color: -notely-accent-subtle;
+}
+
+.nav-item-active {
+    -fx-background-color: -notely-accent-subtle;
+}
+
+.nav-item .icon {
+    -fx-background-color: -notely-text-secondary;
+}
+
+.nav-item-active .icon {
+    -fx-background-color: -notely-primary;
+}
+
+.nav-item-active .label {
+    -fx-text-fill: -notely-primary;
+}
+
+.sidebar-add-button {
+    -fx-min-width: 24;
+    -fx-pref-width: 24;
+    -fx-max-width: 24;
+    -fx-min-height: 24;
+    -fx-pref-height: 24;
+    -fx-max-height: 24;
+    -fx-padding: 4;
+    -fx-background-color: transparent;
+    -fx-background-radius: 999;
+    -fx-border-color: transparent;
+}
+
+.sidebar-add-button .icon {
+    -fx-background-color: -notely-text-secondary;
+}
+
+.sidebar-add-button:hover {
+    -fx-background-color: -notely-bg-tertiary;
+}
+
+.sidebar-add-button:hover .icon {
+    -fx-background-color: -notely-text-primary;
+}
+

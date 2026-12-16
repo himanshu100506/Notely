@@ -92,38 +92,88 @@ public class NoteService {
     }
 
     public List<Note> getAllNotes() throws SQLException {
-        return noteDAO.findAll();
+        return getAllNotes(false);
+    }
+
+    public List<Note> getAllNotes(boolean includePrivate) throws SQLException {
+        return noteDAO.findAll(includePrivate);
     }
 
     public List<Note> getNotesByFolder(int folderId) throws SQLException {
+        return getNotesByFolder(folderId, false);
+    }
+
+    public List<Note> getNotesByFolder(int folderId, boolean includePrivate) throws SQLException {
         validateId(folderId, "Folder ID");
-        return noteDAO.findByFolder(folderId);
+        return noteDAO.findByFolder(folderId, includePrivate);
     }
 
     public List<Note> searchNotes(String keyword) throws SQLException {
+        return searchNotes(keyword, false);
+    }
+
+    public List<Note> searchNotes(String keyword, boolean includePrivate) throws SQLException {
         if (keyword == null || keyword.isBlank()) {
             return List.of();
         }
-        return noteDAO.searchByTitleOrContent(keyword.trim());
+        return noteDAO.searchByTitleOrContent(keyword.trim(), includePrivate);
     }
 
     public List<Note> getPinnedNotes() throws SQLException {
-        return noteDAO.findPinned();
+        return getPinnedNotes(false);
+    }
+
+    public List<Note> getPinnedNotes(boolean includePrivate) throws SQLException {
+        return noteDAO.findPinned(includePrivate);
+    }
+
+    public List<Note> getPrivateNotes() throws SQLException {
+        if (!Session.getInstance().isPrivateUnlocked()) {
+            throw new IllegalStateException("Private Pages are locked");
+        }
+        return noteDAO.findPrivate();
+    }
+
+    public Note setPrivate(int noteId, boolean value) throws SQLException {
+        validateId(noteId, "Note ID");
+        Note note = noteDAO.findById(noteId).orElseThrow(() -> new IllegalArgumentException("Note not found: " + noteId));
+        note.setPrivate(value); noteDAO.updateNote(note); return note;
     }
 
     public List<Note> getRecentNotes(int limit) throws SQLException {
+        return getRecentNotes(limit, false);
+    }
+
+    public List<Note> getRecentNotes(int limit, boolean includePrivate) throws SQLException {
         if (limit <= 0) {
             throw new IllegalArgumentException("Limit must be positive");
         }
-        return noteDAO.findRecent(limit);
+        return noteDAO.findRecent(limit, includePrivate);
     }
 
     public List<Note> getNotesSortedByTitle() throws SQLException {
-        return noteDAO.sortByTitle();
+        return getNotesSortedByTitle(false);
+    }
+
+    public List<Note> getNotesSortedByTitle(boolean includePrivate) throws SQLException {
+        return noteDAO.sortByTitle(includePrivate);
     }
 
     public List<Note> getNotesSortedByDate() throws SQLException {
-        return noteDAO.sortByDate();
+        return getNotesSortedByDate(false);
+    }
+
+    public List<Note> getNotesSortedByDate(boolean includePrivate) throws SQLException {
+        return noteDAO.sortByDate(includePrivate);
+    }
+
+    public List<Note> getNotesByTag(int tagId) throws SQLException {
+        return getNotesByTag(tagId, false);
+    }
+
+    public List<Note> getNotesByTag(int tagId, boolean includePrivate) throws SQLException {
+        validateId(tagId, "Tag ID");
+        return noteDAO.findByTag(tagId, includePrivate);
     }
 
     // ──────────────── Keyword extraction ──────────────────

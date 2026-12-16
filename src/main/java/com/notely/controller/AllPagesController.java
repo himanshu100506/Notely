@@ -20,9 +20,11 @@ public class AllPagesController {
     private final TextField filterField;
     private final VBox noteListBox;
     private final Label titleLabel;
+    private final Label privateDisclosure;
     private final HBox sortBar;
 
     private String currentSort = "date";
+    private boolean privateOnly = false;
     private String currentFolder = null;
     private int currentFolderId = -1;
 
@@ -34,6 +36,11 @@ public class AllPagesController {
 
         titleLabel = new Label("All Pages");
         titleLabel.getStyleClass().add("page-title");
+
+        privateDisclosure = new Label("Hidden from other views. Not encrypted.");
+        privateDisclosure.getStyleClass().add("private-disclosure");
+        privateDisclosure.setManaged(false);
+        privateDisclosure.setVisible(false);
 
         filterField = new TextField();
         filterField.setPromptText("Filter notes...");
@@ -70,13 +77,15 @@ public class AllPagesController {
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox.setVgrow(scroll, Priority.ALWAYS);
 
-        view.getChildren().addAll(titleLabel, filterField, sortBar, scroll);
+        view.getChildren().addAll(titleLabel, privateDisclosure, filterField, sortBar, scroll);
     }
 
     public VBox getView() { return view; }
 
     public void refresh() {
         titleLabel.setText("All Pages");
+        privateOnly = false;
+        setPrivateDisclosure(false);
         currentFolder = null;
         currentFolderId = -1;
         filterField.clear();
@@ -84,7 +93,18 @@ public class AllPagesController {
         loadNotes();
     }
 
+    public void showPrivateNotes() {
+        titleLabel.setText("Private Pages"); privateOnly=true; setPrivateDisclosure(true); currentFolder=null; currentFolderId=-1; filterField.clear(); loadPrivateNotes();
+    }
+
+    private void loadPrivateNotes() {
+        Task<List<Note>> task=new Task<>() { protected List<Note> call() throws SQLException { return main.getNoteService().getPrivateNotes(); } protected void succeeded(){renderNotes(getValue());} protected void failed(){main.showError("Failed to load private notes");} };
+        new Thread(task).start();
+    }
+
     public void showPinned() {
+        privateOnly=false;
+        setPrivateDisclosure(false);
         titleLabel.setText("Favorites");
         currentFolder = null;
         currentFolderId = -1;
@@ -93,6 +113,8 @@ public class AllPagesController {
     }
 
     public void showFolderNotes(Folder folder) {
+        privateOnly=false;
+        setPrivateDisclosure(false);
         titleLabel.setText(folder.getName());
         currentFolder = folder.getName();
         currentFolderId = folder.getId();
@@ -101,13 +123,23 @@ public class AllPagesController {
     }
 
     public void showSearchResults(String query) {
+        privateOnly = false;
+        setPrivateDisclosure(false);
         titleLabel.setText("Search: " + query);
         filterField.setText(query);
         applyFilter();
     }
 
+    private void setPrivateDisclosure(boolean visible) {
+        privateDisclosure.setManaged(visible);
+        privateDisclosure.setVisible(visible);
+    }
+
     private void applyFilter() {
         String query = filterField.getText().trim();
+        if (privateOnly) {
+            Task<List<Note>> task = new Task<>() { protected List<Note> call() throws SQLException { return main.getNoteService().getPrivateNotes().stream().filter(n -> (n.getTitle()+" "+n.getContent()).toLowerCase().contains(query.toLowerCase())).toList(); } protected void succeeded(){renderNotes(getValue());} protected void failed(){main.showError("Search failed");} }; new Thread(task).start(); return;
+        }
         if (query.isEmpty()) {
             loadNotes();
             return;
@@ -128,6 +160,7 @@ public class AllPagesController {
     }
 
     private void loadNotes() {
+        if(privateOnly){loadPrivateNotes();return;}
         Task<List<Note>> task = new Task<>() {
             @Override
             protected List<Note> call() throws SQLException {
@@ -180,8 +213,16 @@ public class AllPagesController {
     private void renderNotes(List<Note> notes) {
         noteListBox.getChildren().clear();
         if (notes.isEmpty()) {
-            Label empty = new Label("No notes found");
-            empty.setStyle("-fx-text-fill: -notely-text-tertiary; -fx-padding: 20;");
+            HBox empty = new HBox(10);
+            empty.setAlignment(Pos.CENTER_LEFT);
+            empty.getStyleClass().add("empty-state");
+            String emptyMessage = privateOnly
+                    ? "No private notes yet. Turn on Private in a note's menu to add one."
+                    : "No notes found";
+            String emptyIcon = privateOnly ? Icons.LOCK : Icons.DOCUMENT;
+            Label message = new Label(emptyMessage);
+            message.getStyleClass().add("empty-state-label");
+            empty.getChildren().addAll(Icons.icon(emptyIcon, 18), message);
             noteListBox.getChildren().add(empty);
             return;
         }

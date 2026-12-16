@@ -1,6 +1,7 @@
 package com.notely.controller;
 
 import javafx.geometry.Insets;
+import javafx.scene.Scene;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioButton;
@@ -102,6 +103,10 @@ public class SettingsController {
     }
 
     private String loadThemePreference() {
+        return readSavedThemePreference();
+    }
+
+    public static String readSavedThemePreference() {
         Path path = Paths.get(PREFS_FILE);
         if (Files.exists(path)) {
             Properties props = new Properties();
@@ -113,6 +118,17 @@ public class SettingsController {
             }
         }
         return "light";
+    }
+
+
+    public static void installSceneStylesheets(Scene scene, String theme) {
+        String styleSheet = SettingsController.class
+                .getResource("/com/notely/css/style.css").toExternalForm();
+        String themePath = "dark".equals(theme)
+                ? "/com/notely/css/dark-theme.css"
+                : "/com/notely/css/light-theme.css";
+        String themeSheet = SettingsController.class.getResource(themePath).toExternalForm();
+        scene.getStylesheets().setAll(styleSheet, themeSheet);
     }
 
     private void saveThemePreference(String theme) {

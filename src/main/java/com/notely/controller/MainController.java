@@ -7,13 +7,21 @@ import com.notely.service.FolderService;
 import com.notely.service.NoteService;
 import com.notely.service.TagService;
 import com.notely.util.Icons;
+import com.notely.service.Session;
+import javafx.stage.Window;
 import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.*;
+import javafx.event.ActionEvent;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.util.Duration;
+import java.time.Instant;
 
 import java.sql.SQLException;
 import java.util.List;
@@ -36,6 +44,10 @@ public class MainController {
     private SettingsController settingsController;
 
     private String activeNav = "home";
+    private Integer activeFolderId;
+    private int privateUnlockFailures;
+    private Instant privateUnlockBlockedUntil;
+    private javafx.animation.PauseTransition privateLockTimer;
 
     public BorderPane getRoot() { return root; }
     public NoteService getNoteService() { return noteService; }
@@ -48,6 +60,10 @@ public class MainController {
 
         contentArea = new StackPane();
         contentArea.getStyleClass().add("content-area");
+        contentArea.setFocusTraversable(true);
+        root.sceneProperty().addListener((observable, oldScene, newScene) -> {
+            if (newScene != null) Platform.runLater(contentArea::requestFocus);
+        });
 
         VBox sidebar = buildSidebar();
         root.setLeft(sidebar);
@@ -70,9 +86,20 @@ public class MainController {
 
         TextField searchField = new TextField();
         searchField.setPromptText("Search...");
-        searchField.getStyleClass().add("sidebar-search");
-        HBox searchBox = new HBox(searchField);
+        searchField.getStyleClass().add("sidebar-search-input");
+        searchField.setFocusTraversable(true);
+        Region searchIcon = Icons.icon(Icons.SEARCH, 18);
+        searchIcon.getStyleClass().add("sidebar-search-icon");
+        HBox searchContainer = new HBox(8, searchIcon, searchField);
+        searchContainer.setAlignment(Pos.CENTER_LEFT);
+        searchContainer.getStyleClass().add("sidebar-search-container");
+        searchField.focusedProperty().addListener((observable, wasFocused, focused) -> {
+            searchContainer.getStyleClass().remove("sidebar-search-focused");
+            if (focused) searchContainer.getStyleClass().add("sidebar-search-focused");
+        });
+        HBox searchBox = new HBox(searchContainer);
         searchBox.setPadding(new Insets(0, 12, 8, 12));
+        HBox.setHgrow(searchContainer, Priority.ALWAYS);
         HBox.setHgrow(searchField, Priority.ALWAYS);
 
         searchField.setOnAction(e -> {
@@ -94,20 +121,23 @@ public class MainController {
                 createNavItem("Home", Icons.HOME, "home"),
                 createNavItem("All Pages", Icons.DOCUMENT, "allpages"),
                 createNavItem("Favorites", Icons.STAR, "favorites"),
-                createNavItem("Private Pages", Icons.STAR_OUTLINE, "private")
+                createNavItem("Private Pages", Icons.LOCK, "private")
         );
 
         Label foldersHeader = new Label("FOLDERS");
         foldersHeader.getStyleClass().add("sidebar-section-header");
+        foldersHeader.setAccessibleText("Folders");
 
         HBox foldersHeaderRow = new HBox();
         foldersHeaderRow.setAlignment(Pos.CENTER_LEFT);
         foldersHeaderRow.getChildren().add(foldersHeader);
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        Button addFolderBtn = new Button("+");
-        addFolderBtn.getStyleClass().addAll("button-ghost");
-        addFolderBtn.setStyle("-fx-font-size: 14px; -fx-padding: 0 8;");
+        Button addFolderBtn = new Button();
+        addFolderBtn.setGraphic(Icons.icon(Icons.PLUS, 12));
+        addFolderBtn.setTooltip(new Tooltip("New folder"));
+        addFolderBtn.setAccessibleText("New folder");
+        addFolderBtn.getStyleClass().addAll("button-ghost", "sidebar-add-button");
         addFolderBtn.setOnAction(e -> promptCreateFolder());
         foldersHeaderRow.getChildren().addAll(spacer, addFolderBtn);
         foldersHeaderRow.setPadding(new Insets(16, 12, 4, 16));
@@ -116,25 +146,28 @@ public class MainController {
 
         Label tagsHeader = new Label("TAGS");
         tagsHeader.getStyleClass().add("sidebar-section-header");
+        tagsHeader.setAccessibleText("Tags");
 
         HBox tagsHeaderRow = new HBox();
         tagsHeaderRow.setAlignment(Pos.CENTER_LEFT);
         tagsHeaderRow.getChildren().add(tagsHeader);
         Region spacer2 = new Region();
         HBox.setHgrow(spacer2, Priority.ALWAYS);
-        Button addTagBtn = new Button("+");
-        addTagBtn.getStyleClass().addAll("button-ghost");
-        addTagBtn.setStyle("-fx-font-size: 14px; -fx-padding: 0 8;");
+        Button addTagBtn = new Button();
+        addTagBtn.setGraphic(Icons.icon(Icons.PLUS, 12));
+        addTagBtn.setTooltip(new Tooltip("New tag"));
+        addTagBtn.setAccessibleText("New tag");
+        addTagBtn.getStyleClass().addAll("button-ghost", "sidebar-add-button");
         addTagBtn.setOnAction(e -> promptCreateTag());
         tagsHeaderRow.getChildren().addAll(spacer2, addTagBtn);
         tagsHeaderRow.setPadding(new Insets(16, 12, 4, 16));
 
         tagList = new VBox(0);
 
-        Region bottomSpacer = new Region();
-        VBox.setVgrow(bottomSpacer, Priority.ALWAYS);
-
         HBox settingsItem = createNavItem("Settings", Icons.SETTINGS, "settings");
+        HBox userChip = buildUserChip();
+        VBox sidebarBottom = new VBox(6, settingsItem, userChip);
+        sidebarBottom.getStyleClass().add("sidebar-bottom");
 
         ScrollPane scrollContent = new ScrollPane();
         VBox scrollInner = new VBox();
@@ -147,13 +180,33 @@ public class MainController {
         scrollContent.setFitToWidth(true);
         scrollContent.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scrollContent.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scrollContent.setStyle("-fx-background-color: transparent;");
+        scrollContent.getStyleClass().add("sidebar-scroll");
         VBox.setVgrow(scrollContent, Priority.ALWAYS);
 
-        sidebar.getChildren().addAll(brand, searchBox, scrollContent, settingsItem);
+        sidebar.getChildren().addAll(brand, searchBox, scrollContent, sidebarBottom);
 
         refreshSidebar();
         return sidebar;
+    }
+
+    private HBox buildUserChip() {
+        String username = Session.getInstance().getUsername() == null ? "User" : Session.getInstance().getUsername();
+        Label avatar = new Label(username.substring(0, 1).toUpperCase(java.util.Locale.ROOT));
+        avatar.getStyleClass().add("user-avatar");
+        Label name = new Label(username);
+        name.getStyleClass().add("user-chip-name");
+        name.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(name, Priority.ALWAYS);
+        Button logoutButton = new Button();
+        logoutButton.getStyleClass().add("user-chip-logout");
+        logoutButton.setGraphic(Icons.icon(Icons.LOGOUT, 16));
+        logoutButton.setTooltip(new Tooltip("Log out"));
+        logoutButton.setAccessibleText("Log out");
+        logoutButton.setOnAction(event -> logout());
+        HBox chip = new HBox(10, avatar, name, logoutButton);
+        chip.setAlignment(Pos.CENTER_LEFT);
+        chip.getStyleClass().add("sidebar-user-chip");
+        return chip;
     }
 
     private HBox createNavItem(String text, String iconPath, String navId) {
@@ -161,7 +214,7 @@ public class MainController {
         item.getStyleClass().add("nav-item");
         item.setAlignment(Pos.CENTER_LEFT);
 
-        Region icon = Icons.icon(iconPath, 16);
+        Region icon = Icons.icon(iconPath, 18);
         Label label = new Label(text);
 
         item.getChildren().addAll(icon, label);
@@ -186,29 +239,199 @@ public class MainController {
     }
 
     public void navigateTo(String navId) {
+        if ("private".equals(navId)) {
+            showPrivateNotes();
+            return;
+        }
+        activeFolderId = null;
         setActiveNavStyle(navId);
         switch (navId) {
             case "home" -> showHome();
             case "allpages" -> showAllPages();
             case "favorites" -> showFavorites();
-            case "private" -> showAllPages();
             case "settings" -> showSettings();
         }
     }
 
     public void showHome() {
+        activeFolderId = null;
         setActiveNavStyle("home");
         contentArea.getChildren().setAll(homeController.getView());
         homeController.refresh();
     }
 
     public void showAllPages() {
+        activeFolderId = null;
         setActiveNavStyle("allpages");
         contentArea.getChildren().setAll(allPagesController.getView());
         allPagesController.refresh();
     }
 
+    private void showPrivateNotes() {
+        runAfterPrivateUnlock(() -> {
+            activeFolderId = null;
+            setActiveNavStyle("private");
+            contentArea.getChildren().setAll(allPagesController.getView());
+            allPagesController.showPrivateNotes();
+        });
+    }
+
+    public void runAfterPrivateUnlock(Runnable unlockedAction) {
+        if (Session.getInstance().isPrivateUnlocked()) {
+            unlockedAction.run();
+            return;
+        }
+
+        Dialog<Void> dialog = new Dialog<>();
+        dialog.setTitle("Unlock Private Pages");
+        dialog.initModality(javafx.stage.Modality.APPLICATION_MODAL);
+        if (root.getScene() != null && root.getScene().getWindow() != null) {
+            dialog.initOwner(root.getScene().getWindow());
+        }
+        DialogPane pane = dialog.getDialogPane();
+        pane.getStyleClass().add("private-unlock-dialog");
+        ButtonType unlockType = new ButtonType("Unlock", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancelType = new ButtonType("Cancel", ButtonBar.ButtonData.CANCEL_CLOSE);
+        pane.getButtonTypes().addAll(unlockType, cancelType);
+
+        PasswordFieldControl password = new PasswordFieldControl("Account password");
+        password.getStyleClass().add("private-unlock-password");
+        Label error = new Label("Incorrect password.");
+        error.getStyleClass().add("private-unlock-error");
+        error.setVisible(false);
+        error.setManaged(false);
+        Label cooldownText = new Label();
+        cooldownText.getStyleClass().add("private-unlock-countdown");
+        Label dialogTitle = new Label("Unlock Private Pages");
+        dialogTitle.getStyleClass().add("private-unlock-title");
+        VBox content = new VBox(12, dialogTitle, new Label("Enter your account password to view private notes."), password, error, cooldownText);
+        content.getStyleClass().add("private-unlock-content");
+        pane.setContent(content);
+        Button unlockButton = (Button) pane.lookupButton(unlockType);
+        Button cancelButton = (Button) pane.lookupButton(cancelType);
+        unlockButton.getStyleClass().addAll("button-primary", "private-unlock-submit");
+        cancelButton.getStyleClass().add("button-ghost");
+
+        boolean[] verifying = {false};
+        Runnable refreshCooldown = () -> {
+            Instant now = Instant.now();
+            if (privateUnlockBlockedUntil != null && now.isBefore(privateUnlockBlockedUntil)) {
+                long seconds = Math.max(1, (java.time.Duration.between(now, privateUnlockBlockedUntil).toMillis() + 999) / 1000);
+                cooldownText.setText("Try again in " + seconds + " seconds.");
+                unlockButton.setText("Unlock (" + seconds + "s)");
+                unlockButton.setDisable(true);
+            } else {
+                if (privateUnlockBlockedUntil != null) {
+                    privateUnlockBlockedUntil = null;
+                    privateUnlockFailures = 0;
+                }
+                cooldownText.setText("");
+                unlockButton.setText("Unlock");
+                unlockButton.setDisable(verifying[0]);
+            }
+        };
+        Timeline cooldownTimer = new Timeline(new KeyFrame(Duration.seconds(1), event -> refreshCooldown.run()));
+        cooldownTimer.setCycleCount(Timeline.INDEFINITE);
+
+        Runnable attemptUnlock = () -> {
+            refreshCooldown.run();
+            if (unlockButton.isDisabled() || verifying[0]) return;
+            error.setVisible(false);
+            error.setManaged(false);
+            verifying[0] = true;
+            refreshCooldown.run();
+            password.setInputsDisabled(true);
+            long userId = Session.getInstance().requireUserId();
+            String enteredPassword = password.getText();
+            Task<Boolean> task = new Task<>() {
+                @Override protected Boolean call() throws Exception {
+                    return new com.notely.service.AuthService().verifyPassword(userId, enteredPassword);
+                }
+            };
+            task.setOnSucceeded(event -> {
+                verifying[0] = false;
+                password.setInputsDisabled(false);
+                if (task.getValue()) {
+                    privateUnlockFailures = 0;
+                    privateUnlockBlockedUntil = null;
+                    Session.getInstance().unlockPrivatePages();
+                    schedulePrivateLock();
+                    cooldownTimer.stop();
+                    dialog.close();
+                    unlockedAction.run();
+                } else {
+                    error.setVisible(true);
+                    error.setManaged(true);
+                    privateUnlockFailures++;
+                    if (privateUnlockFailures >= 5) privateUnlockBlockedUntil = Instant.now().plusSeconds(30);
+                    refreshCooldown.run();
+                    password.clear();
+                    password.requestFocus();
+                }
+            });
+            task.setOnFailed(event -> {
+                verifying[0] = false;
+                password.setInputsDisabled(false);
+                error.setText("Unable to verify password. Try again.");
+                error.setVisible(true);
+                error.setManaged(true);
+                refreshCooldown.run();
+            });
+            Thread worker = new Thread(task, "notely-private-unlock");
+            worker.setDaemon(true);
+            worker.start();
+        };
+
+        unlockButton.addEventFilter(ActionEvent.ACTION, event -> {
+            event.consume();
+            attemptUnlock.run();
+        });
+        password.setOnAction(attemptUnlock);
+        pane.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == KeyCode.ESCAPE) dialog.close();
+        });
+        dialog.setOnShown(event -> {
+            SettingsController.installSceneStylesheets(pane.getScene(), SettingsController.readSavedThemePreference());
+            refreshCooldown.run();
+            cooldownTimer.play();
+            password.requestFocus();
+        });
+        dialog.setOnHidden(event -> cooldownTimer.stop());
+        dialog.showAndWait();
+    }
+
+    public void showToast(String message) {
+        Label toast = new Label(message);
+        toast.getStyleClass().add("private-toast");
+        StackPane.setAlignment(toast, Pos.BOTTOM_CENTER);
+        StackPane.setMargin(toast, new Insets(0, 0, 24, 0));
+        contentArea.getChildren().add(toast);
+        javafx.animation.PauseTransition delay = new javafx.animation.PauseTransition(Duration.seconds(2.5));
+        delay.setOnFinished(event -> contentArea.getChildren().remove(toast));
+        delay.play();
+    }
+
+    private void logout() {
+        Window window = root.getScene() == null ? null : root.getScene().getWindow();
+        if (privateLockTimer != null) privateLockTimer.stop();
+        Session.getInstance().logout();
+        if (window instanceof javafx.stage.Stage stage) new LoginView(stage).show();
+    }
+
+    private void schedulePrivateLock() {
+        if (privateLockTimer != null) privateLockTimer.stop();
+        privateLockTimer = new javafx.animation.PauseTransition(Duration.minutes(10));
+        privateLockTimer.setOnFinished(event -> {
+            if (Session.getInstance().isPrivateUnlocked()) return;
+            if ("private".equals(activeNav) || (noteEditorController != null && noteEditorController.isPrivateNote())) {
+                showHome();
+            }
+        });
+        privateLockTimer.play();
+    }
+
     private void showFavorites() {
+        activeFolderId = null;
         setActiveNavStyle("favorites");
         contentArea.getChildren().setAll(allPagesController.getView());
         allPagesController.showPinned();
@@ -224,6 +447,7 @@ public class MainController {
     }
 
     public void showFolderNotes(Folder folder) {
+        activeFolderId = folder.getId();
         setActiveNavStyle("");
         contentArea.getChildren().setAll(allPagesController.getView());
         allPagesController.showFolderNotes(folder);
@@ -250,10 +474,11 @@ public class MainController {
                 for (Folder f : folders) {
                     HBox row = new HBox(8);
                     row.getStyleClass().add("nav-item");
+                    if (activeFolderId != null && activeFolderId == f.getId()) row.getStyleClass().add("nav-item-active");
                     row.setAlignment(Pos.CENTER_LEFT);
-                    Region icon = Icons.icon(Icons.FOLDER, 14);
+                    Region icon = Icons.icon(Icons.FOLDER, 18);
                     Label label = new Label(f.getName());
-                    label.setStyle("-fx-font-size: 13px;");
+                    label.getStyleClass().add("sidebar-folder-label");
                     row.getChildren().addAll(icon, label);
                     row.setOnMouseClicked(e -> showFolderNotes(f));
 
@@ -377,10 +602,7 @@ public class MainController {
     public StackPane getContentArea() { return contentArea; }
 
     public void applyStartupTheme() {
-        String theme = settingsController.getCurrentTheme();
-        if ("dark".equals(theme)) {
-            applyTheme("/com/notely/css/dark-theme.css");
-        }
+        SettingsController.installSceneStylesheets(root.getScene(), settingsController.getCurrentTheme());
     }
 
     public void applyTheme(String themeCssPath) {

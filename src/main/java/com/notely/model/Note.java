@@ -43,6 +43,7 @@ public class Note {
 
     /** Whether this note is pinned to the top of the list. */
     private boolean pinned;
+    private boolean privateNote;
 
     /**
      * Foreign key to the folder this note belongs to.
@@ -143,6 +144,9 @@ public class Note {
     public void setPinned(boolean pinned) {
         this.pinned = pinned;
     }
+
+    public boolean isPrivate() { return privateNote; }
+    public void setPrivate(boolean value) { privateNote = value; }
 
     public Integer getFolderId() {
         return folderId;

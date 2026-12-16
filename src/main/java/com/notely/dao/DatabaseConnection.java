@@ -52,7 +52,13 @@ public class DatabaseConnection {
      * @return a new open {@link Connection}
      * @throws SQLException if the connection cannot be established
      */
+    public static void loadConfigOrThrow() throws SQLException {
+        Properties props = loadConfig();
+        if (props.getProperty("db.url", "").isBlank() || props.getProperty("db.username", "").isBlank() || props.getProperty("db.password", "").isBlank()) throw new SQLException("Database configuration is missing or incomplete");
+    }
+
     public static Connection getConnection() throws SQLException {
+        loadConfigOrThrow();
         Properties props = loadConfig();
         String url = props.getProperty("db.url");
         String user = props.getProperty("db.username");

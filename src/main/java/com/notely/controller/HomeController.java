@@ -2,213 +2,262 @@ package com.notely.controller;
 
 import com.notely.model.Folder;
 import com.notely.model.Note;
+import com.notely.model.Tag;
+import com.notely.service.Session;
 import com.notely.util.Icons;
+import com.notely.util.NoteContentPreview;
 import com.notely.util.TimeFormatter;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.OverrunStyle;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.*;
 
 import java.sql.SQLException;
-import java.util.List;
+import java.time.LocalTime;
+import java.util.*;
 
 public class HomeController {
-
     private final MainController main;
-    private final VBox view;
+    private final ScrollPane view;
+    private final VBox pageContent;
+    private final Label greeting;
+    private final Label countSubtitle;
     private final VBox pinnedBox;
     private final VBox recentBox;
     private final FlowPane folderBox;
 
     public HomeController(MainController main) {
         this.main = main;
+        pageContent = new VBox(0);
+        pageContent.getStyleClass().add("home-content");
+        pageContent.setMaxWidth(900);
+        pageContent.setPadding(new Insets(32, 0, 24, 40));
 
-        view = new VBox(20);
-        view.setPadding(new Insets(32, 40, 32, 40));
+        greeting = new Label();
+        greeting.getStyleClass().add("page-title");
+        countSubtitle = new Label();
+        countSubtitle.getStyleClass().add("home-count-subtitle");
+        VBox heading = new VBox(4, greeting, countSubtitle);
 
-        Label welcome = new Label("Welcome to Notely");
-        welcome.getStyleClass().add("page-title");
+        Button createBtn = new Button("+ New note");
+        createBtn.getStyleClass().addAll("button", "button-primary", "home-new-note");
+        createBtn.setOnAction(event -> createNewNote());
+        HBox header = new HBox(20, heading, createBtn);
+        header.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(heading, Priority.ALWAYS);
+        pageContent.getChildren().add(header);
 
-        Button createBtn = new Button("+ Create new note");
-        createBtn.getStyleClass().addAll("button", "button-primary");
-        createBtn.setMaxWidth(Double.MAX_VALUE);
-        createBtn.setOnAction(e -> createNewNote());
-
-        Label pinnedHeader = new Label("Pinned Notes");
-        pinnedHeader.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
-        pinnedBox = new VBox(8);
-
-        Label recentHeader = new Label("Recently Edited");
-        recentHeader.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
-        recentBox = new VBox(0);
-
-        Label folderHeader = new Label("Folders");
-        folderHeader.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
+        Label pinnedHeader = sectionHeader("Pinned Notes");
+        pinnedBox = new VBox(4);
+        Label recentHeader = sectionHeader("Recently Edited");
+        recentBox = new VBox(4);
+        Label folderHeader = sectionHeader("Folders");
         folderBox = new FlowPane(12, 12);
+        folderBox.getStyleClass().add("folder-grid");
 
-        view.getChildren().addAll(
-                welcome, createBtn,
-                pinnedHeader, pinnedBox,
-                recentHeader, recentBox,
-                folderHeader, folderBox
-        );
+        pageContent.getChildren().addAll(pinnedHeader, pinnedBox, recentHeader, recentBox, folderHeader, folderBox);
+        VBox.setMargin(pinnedHeader, new Insets(24, 0, 8, 0));
+        VBox.setMargin(recentHeader, new Insets(24, 0, 8, 0));
+        VBox.setMargin(folderHeader, new Insets(24, 0, 8, 0));
+
+        StackPane centeredContent = new StackPane(pageContent);
+        centeredContent.setAlignment(Pos.TOP_CENTER);
+        view = new ScrollPane(centeredContent);
+        view.getStyleClass().add("home-scroll");
+        view.setFitToWidth(true);
+        view.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        view.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
     }
 
-    public VBox getView() { return view; }
+    private Label sectionHeader(String text) {
+        Label label = new Label(text);
+        label.getStyleClass().add("section-title");
+        return label;
+    }
+
+    public ScrollPane getView() { return view; }
 
     public void refresh() {
         Task<Void> task = new Task<>() {
             List<Note> pinned;
             List<Note> recent;
+            List<Note> allNotes;
             List<Folder> folders;
+            Map<Integer, List<Tag>> tagsByNote;
 
             @Override
             protected Void call() throws SQLException {
                 pinned = main.getNoteService().getPinnedNotes();
                 recent = main.getNoteService().getRecentNotes(10);
+                allNotes = main.getNoteService().getAllNotes();
                 folders = main.getFolderService().getAllFolders();
+                tagsByNote = new HashMap<>();
+                Set<Integer> ids = new LinkedHashSet<>();
+                pinned.forEach(note -> ids.add(note.getId()));
+                recent.forEach(note -> ids.add(note.getId()));
+                for (int noteId : ids) tagsByNote.put(noteId, main.getTagService().getTagsForNote(noteId));
                 return null;
             }
 
             @Override
             protected void succeeded() {
+                greeting.setText(timeGreeting());
+                countSubtitle.setText(countText(allNotes.size(), folders.size()));
+
                 pinnedBox.getChildren().clear();
-                if (pinned.isEmpty()) {
-                    pinnedBox.getChildren().add(emptyLabel("No pinned notes"));
-                } else {
-                    FlowPane cards = new FlowPane(12, 12);
-                    for (Note n : pinned) {
-                        cards.getChildren().add(buildNoteCard(n));
-                    }
-                    pinnedBox.getChildren().add(cards);
-                }
+                if (pinned.isEmpty()) pinnedBox.getChildren().add(emptyState("No pinned notes yet", Icons.STAR_OUTLINE));
+                else for (Note note : pinned) pinnedBox.getChildren().add(buildNoteRow(note, tagsByNote.get(note.getId())));
 
                 recentBox.getChildren().clear();
-                if (recent.isEmpty()) {
-                    recentBox.getChildren().add(emptyLabel("No notes yet"));
-                } else {
-                    for (Note n : recent) {
-                        recentBox.getChildren().add(buildNoteRow(n));
-                    }
-                }
+                if (recent.isEmpty()) recentBox.getChildren().add(emptyState("No recently edited notes yet", Icons.DOCUMENT));
+                else for (Note note : recent) recentBox.getChildren().add(buildNoteRow(note, tagsByNote.get(note.getId())));
 
-                folderBox.getChildren().clear();
-                for (Folder f : folders) {
-                    folderBox.getChildren().add(buildFolderCard(f));
+                Map<Integer, Integer> folderCounts = new HashMap<>();
+                for (Note note : allNotes) {
+                    if (note.getFolderId() != null) folderCounts.merge(note.getFolderId(), 1, Integer::sum);
                 }
+                folderBox.getChildren().clear();
+                if (folders.isEmpty()) folderBox.getChildren().add(emptyState("No folders yet", Icons.FOLDER));
+                else for (Folder folder : folders) folderBox.getChildren().add(buildFolderCard(folder, folderCounts.getOrDefault(folder.getId(), 0)));
             }
 
             @Override
-            protected void failed() {
-                main.showError("Failed to load home data");
-            }
+            protected void failed() { main.showError("Failed to load home data"); }
         };
-        new Thread(task).start();
+        Thread worker = new Thread(task, "notely-home-refresh");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private String timeGreeting() {
+        int hour = LocalTime.now().getHour();
+        String greetingText = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+        String username = Session.getInstance().getUsername();
+        return greetingText + (username == null || username.isBlank() ? "" : ", " + username);
+    }
+
+    private String countText(int noteCount, int folderCount) {
+        return noteCount + (noteCount == 1 ? " note" : " notes") + ", "
+                + folderCount + (folderCount == 1 ? " folder" : " folders");
     }
 
     private void createNewNote() {
         Task<Note> task = new Task<>() {
-            @Override
-            protected Note call() throws SQLException {
-                return main.getNoteService().createNote("Untitled", "");
-            }
-
-            @Override
-            protected void succeeded() {
-                main.showNoteEditor(getValue());
-            }
-
-            @Override
-            protected void failed() {
-                main.showError("Failed to create note");
-            }
+            @Override protected Note call() throws SQLException { return main.getNoteService().createNote("Untitled", ""); }
+            @Override protected void succeeded() { main.showNoteEditor(getValue()); }
+            @Override protected void failed() { main.showError("Failed to create note"); }
         };
-        new Thread(task).start();
+        Thread worker = new Thread(task, "notely-create-note");
+        worker.setDaemon(true);
+        worker.start();
     }
 
-    private VBox buildNoteCard(Note note) {
-        VBox card = new VBox(4);
-        card.getStyleClass().add("note-card");
-        card.setPrefWidth(200);
-        card.setMaxWidth(200);
-
-        HBox titleRow = new HBox(6);
-        titleRow.setAlignment(Pos.CENTER_LEFT);
-        if (note.isPinned()) {
-            Region pinIcon = Icons.icon(Icons.PIN, 12);
-            pinIcon.getStyleClass().add("pin-icon");
-            titleRow.getChildren().add(pinIcon);
-        }
-        Label title = new Label(note.getTitle());
-        title.getStyleClass().add("note-card-title");
-        title.setMaxWidth(170);
-        titleRow.getChildren().add(title);
-
-        String preview = note.getContent() != null ? note.getContent() : "";
-        if (preview.startsWith("{")) preview = "";
-        if (preview.length() > 60) preview = preview.substring(0, 60) + "...";
-        Label previewLabel = new Label(preview.isEmpty() ? "Empty note" : preview);
-        previewLabel.getStyleClass().add("note-card-preview");
-        previewLabel.setWrapText(true);
-        previewLabel.setMaxHeight(40);
-
-        Label meta = new Label(TimeFormatter.formatRelative(note.getUpdatedAt()));
-        meta.getStyleClass().add("note-card-meta");
-
-        card.getChildren().addAll(titleRow, previewLabel, meta);
-        card.setOnMouseClicked(e -> main.showNoteEditor(note));
-        return card;
-    }
-
-    private HBox buildNoteRow(Note note) {
-        HBox row = new HBox();
+    private HBox buildNoteRow(Note note, List<Tag> tags) {
+        HBox row = new HBox(16);
         row.getStyleClass().add("note-list-item");
+        row.setMaxWidth(Double.MAX_VALUE);
+        VBox.setMargin(row, new Insets(0, 0, 0, -40));
         row.setAlignment(Pos.CENTER_LEFT);
 
-        HBox left = new HBox(6);
-        left.setAlignment(Pos.CENTER_LEFT);
-        if (note.isPinned()) {
-            Region pin = Icons.icon(Icons.PIN, 12);
-            pin.getStyleClass().add("pin-icon");
-            left.getChildren().add(pin);
-        }
-        Label title = new Label(note.getTitle());
+        HBox titleLine = new HBox(8);
+        titleLine.setAlignment(Pos.CENTER_LEFT);
+        String titleText = displayTitle(note);
+        Label title = new Label(titleText);
         title.getStyleClass().add("note-list-title");
-        left.getChildren().add(title);
+        if ("Empty note".equals(titleText)) title.getStyleClass().add("note-list-title-empty");
+        title.setTextOverrun(OverrunStyle.ELLIPSIS);
+        title.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(title, Priority.ALWAYS);
+        titleLine.getChildren().add(title);
+        if (note.isPinned()) titleLine.getChildren().add(icon(Icons.PIN, "note-pinned-icon"));
+        if (note.isPrivate()) titleLine.getChildren().add(icon(Icons.LOCK, "note-private-icon"));
 
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
+        String previewText = isContentTitleFallback(note)
+                ? NoteContentPreview.previewAfterFirstNonEmptyLine(note.getContent(), 90)
+                : NoteContentPreview.preview(note.getContent(), 90);
+        Label preview = new Label(previewText);
+        preview.getStyleClass().add("note-row-preview");
+        preview.setTextOverrun(OverrunStyle.ELLIPSIS);
+        preview.setMaxWidth(420);
 
-        Label time = new Label(TimeFormatter.formatRelative(note.getUpdatedAt()));
-        time.getStyleClass().add("note-list-meta");
+        HBox tagPills = new HBox(6);
+        tagPills.getStyleClass().add("note-row-tags");
+        if (tags != null) {
+            for (Tag tag : tags) {
+                Label pill = new Label(tag.getName());
+                pill.getStyleClass().add("tag-pill");
+                tagPills.getChildren().add(pill);
+            }
+        }
+        HBox detailLine = new HBox(10, preview, tagPills);
+        detailLine.setAlignment(Pos.CENTER_LEFT);
 
-        row.getChildren().addAll(left, spacer, time);
-        row.setOnMouseClicked(e -> main.showNoteEditor(note));
+        VBox text = new VBox(5, titleLine, detailLine);
+        HBox.setHgrow(text, Priority.ALWAYS);
+        Label date = new Label(TimeFormatter.formatRelative(note.getUpdatedAt()));
+        date.getStyleClass().add("note-list-meta");
+        row.getChildren().addAll(text, date);
+        row.setOnMouseClicked(event -> main.showNoteEditor(note));
         return row;
     }
 
-    private VBox buildFolderCard(Folder folder) {
-        VBox card = new VBox(4);
-        card.getStyleClass().add("folder-card");
-        card.setPrefWidth(140);
+    private String displayTitle(Note note) {
+        String title = note.getTitle();
+        if (isContentTitleFallback(note)) {
+            String contentTitle = NoteContentPreview.firstNonEmptyLine(note.getContent());
+            return contentTitle;
+        }
+        if (isMissingTitle(title) && NoteContentPreview.extractPlainText(note.getContent()).isBlank()) return "Empty note";
+        return title == null || title.isBlank() ? "Untitled" : title;
+    }
 
-        HBox header = new HBox(6);
+    private boolean isContentTitleFallback(Note note) {
+        return isMissingTitle(note.getTitle()) && !NoteContentPreview.firstNonEmptyLine(note.getContent()).isBlank();
+    }
+
+    private boolean isMissingTitle(String title) {
+        return title == null || title.isBlank() || "Untitled".equalsIgnoreCase(title.strip());
+    }
+
+    private Region icon(String path, String styleClass) {
+        Region icon = Icons.icon(path, 14);
+        icon.getStyleClass().add(styleClass);
+        return icon;
+    }
+
+    private VBox buildFolderCard(Folder folder, int noteCount) {
+        VBox card = new VBox(8);
+        card.getStyleClass().add("folder-card");
+        card.setPrefWidth(190);
+        card.setMinWidth(150);
+
+        HBox header = new HBox(8);
         header.setAlignment(Pos.CENTER_LEFT);
-        Region icon = Icons.icon(Icons.FOLDER, 14);
+        header.getChildren().add(Icons.icon(Icons.FOLDER, 18));
         Label name = new Label(folder.getName());
         name.getStyleClass().add("folder-card-name");
-        header.getChildren().addAll(icon, name);
+        name.setTextOverrun(OverrunStyle.ELLIPSIS);
+        header.getChildren().add(name);
 
-        card.getChildren().add(header);
-        card.setOnMouseClicked(e -> main.showFolderNotes(folder));
+        Label count = new Label(noteCount + (noteCount == 1 ? " note" : " notes"));
+        count.getStyleClass().add("folder-card-count");
+        card.getChildren().addAll(header, count);
+        card.setOnMouseClicked(event -> main.showFolderNotes(folder));
         return card;
     }
 
-    private Label emptyLabel(String text) {
-        Label label = new Label(text);
-        label.setStyle("-fx-text-fill: -notely-text-tertiary; -fx-font-size: 13px;");
-        return label;
+    private HBox emptyState(String text, String iconPath) {
+        HBox state = new HBox(10);
+        state.setAlignment(Pos.CENTER_LEFT);
+        state.getStyleClass().add("empty-state");
+        Label message = new Label(text);
+        message.getStyleClass().add("empty-state-label");
+        state.getChildren().addAll(Icons.icon(iconPath, 18), message);
+        return state;
     }
 }
