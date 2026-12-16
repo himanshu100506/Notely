@@ -1,0 +1,3 @@
+package com.notely.dao;
+import org.junit.jupiter.api.Test;import static org.junit.jupiter.api.Assertions.*;import static org.junit.jupiter.api.Assumptions.assumeTrue;import java.sql.*;import java.util.UUID;
+class UserDAOTest{private boolean configured(){try(Connection c=DatabaseConnection.getConnection()){try(Statement s=c.createStatement();ResultSet r=s.executeQuery("SELECT DATABASE()")){return r.next()&&"notely_test".equals(r.getString(1));}}catch(SQLException e){return false;}}@Test void lookupOfUnknownUserIsEmpty()throws Exception{assumeTrue(configured(),"notely_test DB config/connection unavailable");try(Connection c=DatabaseConnection.getConnection()){SchemaMigrator.migrate(c);}assertTrue(new UserDAO().findByUsername("missing_"+UUID.randomUUID()).isEmpty());}}

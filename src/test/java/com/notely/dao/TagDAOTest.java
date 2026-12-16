@@ -58,6 +58,7 @@ class TagDAOTest {
 
     @BeforeEach
     void cleanTables() throws SQLException {
+        com.notely.dao.DaoTestSupport.activate();
         try (Connection conn = DatabaseConnection.getConnection();
              Statement st = conn.createStatement()) {
             st.execute("SET FOREIGN_KEY_CHECKS = 0");

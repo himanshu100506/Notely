@@ -1,351 +1,212 @@
 package com.notely.dao;
 
 import com.notely.model.Note;
+import com.notely.service.Session;
 
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Data Access Object for the {@code notes} table.
- *
- * <h3>Design rules</h3>
- * <ul>
- *   <li>Each method obtains its own {@link Connection} and closes it
- *       via try-with-resources.</li>
- *   <li>All queries use {@link PreparedStatement} to prevent
- *       SQL injection.</li>
- *   <li>{@code folder_id} is nullable — when the Java
- *       {@link Note#getFolderId()} is {@code null}, we call
- *       {@code setNull()} instead of {@code setInt()}.</li>
- *   <li>No business logic — sorting direction, search wildcards
- *       and limits are query concerns, not application logic.</li>
- * </ul>
- */
 public class NoteDAO {
+    private static final String COLUMNS = "id,title,content,is_pinned,folder_id,created_at,updated_at,is_private";
 
-    // ────────────────────── SQL constants ──────────────────────
+    private long userId() {
+        return Session.getInstance().requireUserId();
+    }
 
-    private static final String INSERT_SQL =
-            "INSERT INTO notes (title, content, is_pinned, folder_id, "
-                    + "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)";
-
-    private static final String UPDATE_SQL =
-            "UPDATE notes SET title = ?, content = ?, is_pinned = ?, "
-                    + "folder_id = ? WHERE id = ?";
-    // updated_at is handled by MySQL ON UPDATE CURRENT_TIMESTAMP
-
-    private static final String DELETE_SQL =
-            "DELETE FROM notes WHERE id = ?";
-
-    private static final String SELECT_BY_ID_SQL =
-            "SELECT id, title, content, is_pinned, folder_id, "
-                    + "created_at, updated_at FROM notes WHERE id = ?";
-
-    private static final String SELECT_ALL_SQL =
-            "SELECT id, title, content, is_pinned, folder_id, "
-                    + "created_at, updated_at FROM notes "
-                    + "ORDER BY updated_at DESC";
-
-    private static final String SELECT_BY_FOLDER_SQL =
-            "SELECT id, title, content, is_pinned, folder_id, "
-                    + "created_at, updated_at FROM notes "
-                    + "WHERE folder_id = ? ORDER BY updated_at DESC";
-
-    private static final String SEARCH_SQL =
-            "SELECT id, title, content, is_pinned, folder_id, "
-                    + "created_at, updated_at FROM notes "
-                    + "WHERE title LIKE ? OR content LIKE ? "
-                    + "ORDER BY updated_at DESC";
-
-    private static final String SELECT_PINNED_SQL =
-            "SELECT id, title, content, is_pinned, folder_id, "
-                    + "created_at, updated_at FROM notes "
-                    + "WHERE is_pinned = TRUE ORDER BY updated_at DESC";
-
-    private static final String SELECT_RECENT_SQL =
-            "SELECT id, title, content, is_pinned, folder_id, "
-                    + "created_at, updated_at FROM notes "
-                    + "ORDER BY updated_at DESC LIMIT ?";
-
-    private static final String SELECT_SORT_TITLE_SQL =
-            "SELECT id, title, content, is_pinned, folder_id, "
-                    + "created_at, updated_at FROM notes "
-                    + "ORDER BY title ASC";
-
-    private static final String SELECT_SORT_DATE_SQL =
-            "SELECT id, title, content, is_pinned, folder_id, "
-                    + "created_at, updated_at FROM notes "
-                    + "ORDER BY updated_at DESC";
-
-    // ────────────────────── CRUD methods ──────────────────────
-
-    /**
-     * Inserts a new note and sets its generated {@code id}.
-     *
-     * <p>If {@link Note#getFolderId()} is {@code null}, the database
-     * column {@code folder_id} is set to {@code NULL} (no folder).</p>
-     *
-     * @param note the note to insert (id is set on return)
-     * @throws SQLException if the insert fails
-     */
     public void createNote(Note note) throws SQLException {
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(
-                     INSERT_SQL, Statement.RETURN_GENERATED_KEYS)) {
-
-            ps.setString(1, note.getTitle());
-            ps.setString(2, note.getContent());
-            ps.setBoolean(3, note.isPinned());
-            setNullableInt(ps, 4, note.getFolderId());
-            ps.setTimestamp(5, Timestamp.valueOf(note.getCreatedAt()));
-            ps.setTimestamp(6, Timestamp.valueOf(note.getUpdatedAt()));
-            ps.executeUpdate();
-
-            try (ResultSet keys = ps.getGeneratedKeys()) {
-                if (keys.next()) {
-                    note.setId(keys.getInt(1));
-                }
+        String sql = "INSERT INTO notes(title,content,is_pinned,folder_id,created_at,updated_at,is_private,user_id) VALUES(?,?,?,?,?,?,?,?)";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            statement.setString(1, note.getTitle());
+            statement.setString(2, note.getContent());
+            statement.setBoolean(3, note.isPinned());
+            setInt(statement, 4, note.getFolderId());
+            statement.setTimestamp(5, Timestamp.valueOf(note.getCreatedAt()));
+            statement.setTimestamp(6, Timestamp.valueOf(note.getUpdatedAt()));
+            statement.setBoolean(7, note.isPrivate());
+            statement.setLong(8, userId());
+            verifyFolder(connection, note.getFolderId());
+            statement.executeUpdate();
+            try (ResultSet keys = statement.getGeneratedKeys()) {
+                if (keys.next()) note.setId(keys.getInt(1));
             }
         }
     }
 
-    /**
-     * Updates an existing note's title, content, pinned state and
-     * folder assignment.
-     *
-     * <p>The {@code updated_at} column is refreshed automatically
-     * by MySQL ({@code ON UPDATE CURRENT_TIMESTAMP}).</p>
-     *
-     * @param note the note with updated fields
-     * @throws SQLException if the update fails
-     */
     public void updateNote(Note note) throws SQLException {
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(UPDATE_SQL)) {
-
-            ps.setString(1, note.getTitle());
-            ps.setString(2, note.getContent());
-            ps.setBoolean(3, note.isPinned());
-            setNullableInt(ps, 4, note.getFolderId());
-            ps.setInt(5, note.getId());
-            ps.executeUpdate();
+        String sql = "UPDATE notes SET title=?,content=?,is_pinned=?,folder_id=?,is_private=? WHERE id=? AND user_id=?";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, note.getTitle());
+            statement.setString(2, note.getContent());
+            statement.setBoolean(3, note.isPinned());
+            setInt(statement, 4, note.getFolderId());
+            statement.setBoolean(5, note.isPrivate());
+            statement.setInt(6, note.getId());
+            statement.setLong(7, userId());
+            verifyFolder(connection, note.getFolderId());
+            statement.executeUpdate();
         }
     }
 
-    /**
-     * Deletes a note by id.
-     * Related rows in {@code note_tags} are removed automatically
-     * ({@code ON DELETE CASCADE}).
-     *
-     * @param noteId the id of the note to delete
-     * @throws SQLException if the delete fails
-     */
-    public void deleteNote(int noteId) throws SQLException {
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(DELETE_SQL)) {
-
-            ps.setInt(1, noteId);
-            ps.executeUpdate();
-        }
+    public void deleteNote(int id) throws SQLException {
+        execute("DELETE FROM notes WHERE id=? AND user_id=?", statement -> {
+            statement.setInt(1, id);
+            statement.setLong(2, userId());
+        });
     }
 
-    // ────────────────────── Query methods ─────────────────────
-
-    /**
-     * Finds a single note by its primary key.
-     *
-     * @param id the note id
-     * @return an {@link Optional} containing the note, or empty
-     * @throws SQLException if the query fails
-     */
+    /** Note lookup remains available to open a note from Private Pages. */
     public Optional<Note> findById(int id) throws SQLException {
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(SELECT_BY_ID_SQL)) {
-
-            ps.setInt(1, id);
-
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return Optional.of(mapRow(rs));
-                }
-            }
-        }
-        return Optional.empty();
+        return queryOne("SELECT " + COLUMNS + " FROM notes WHERE id=? AND user_id=?", statement -> {
+            statement.setInt(1, id);
+            statement.setLong(2, userId());
+        });
     }
 
-    /**
-     * Returns all notes ordered by last-updated descending.
-     *
-     * @return list of all notes
-     * @throws SQLException if the query fails
-     */
-    public List<Note> findAll() throws SQLException {
-        return executeQuery(SELECT_ALL_SQL);
+    public List<Note> findAll() throws SQLException { return findAll(false); }
+
+    public List<Note> findAll(boolean includePrivate) throws SQLException {
+        return query("SELECT " + COLUMNS + " FROM notes WHERE user_id=? AND (?=TRUE OR is_private=FALSE) ORDER BY updated_at DESC", statement -> {
+            statement.setLong(1, userId());
+            statement.setBoolean(2, includePrivate);
+        });
     }
 
-    /**
-     * Returns all notes belonging to a specific folder.
-     *
-     * @param folderId the folder id
-     * @return list of notes in that folder
-     * @throws SQLException if the query fails
-     */
-    public List<Note> findByFolder(int folderId) throws SQLException {
-        List<Note> notes = new ArrayList<>();
+    public List<Note> findByFolder(int folderId) throws SQLException { return findByFolder(folderId, false); }
 
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(SELECT_BY_FOLDER_SQL)) {
-
-            ps.setInt(1, folderId);
-
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    notes.add(mapRow(rs));
-                }
-            }
-        }
-        return notes;
+    public List<Note> findByFolder(int folderId, boolean includePrivate) throws SQLException {
+        return query("SELECT " + COLUMNS + " FROM notes WHERE folder_id=? AND user_id=? AND (?=TRUE OR is_private=FALSE) ORDER BY updated_at DESC", statement -> {
+            statement.setInt(1, folderId);
+            statement.setLong(2, userId());
+            statement.setBoolean(3, includePrivate);
+        });
     }
 
-    /**
-     * Searches notes whose title or content contains the keyword.
-     * The search is case-insensitive (MySQL default collation).
-     *
-     * @param keyword the search term
-     * @return matching notes
-     * @throws SQLException if the query fails
-     */
     public List<Note> searchByTitleOrContent(String keyword) throws SQLException {
+        return searchByTitleOrContent(keyword, false);
+    }
+
+    public List<Note> searchByTitleOrContent(String keyword, boolean includePrivate) throws SQLException {
+        String value = "%" + keyword + "%";
+        return query("SELECT " + COLUMNS + " FROM notes WHERE (title LIKE ? OR content LIKE ?) AND user_id=? AND (?=TRUE OR is_private=FALSE) ORDER BY updated_at DESC", statement -> {
+            statement.setString(1, value);
+            statement.setString(2, value);
+            statement.setLong(3, userId());
+            statement.setBoolean(4, includePrivate);
+        });
+    }
+
+    public List<Note> findPinned() throws SQLException { return findPinned(false); }
+
+    public List<Note> findPinned(boolean includePrivate) throws SQLException {
+        return query("SELECT " + COLUMNS + " FROM notes WHERE is_pinned=TRUE AND user_id=? AND (?=TRUE OR is_private=FALSE) ORDER BY updated_at DESC", statement -> {
+            statement.setLong(1, userId());
+            statement.setBoolean(2, includePrivate);
+        });
+    }
+
+    public List<Note> findRecent(int limit) throws SQLException { return findRecent(limit, false); }
+
+    public List<Note> findRecent(int limit, boolean includePrivate) throws SQLException {
+        return query("SELECT " + COLUMNS + " FROM notes WHERE user_id=? AND (?=TRUE OR is_private=FALSE) ORDER BY updated_at DESC LIMIT ?", statement -> {
+            statement.setLong(1, userId());
+            statement.setBoolean(2, includePrivate);
+            statement.setInt(3, limit);
+        });
+    }
+
+    public List<Note> sortByTitle() throws SQLException { return sortByTitle(false); }
+
+    public List<Note> sortByTitle(boolean includePrivate) throws SQLException {
+        return query("SELECT " + COLUMNS + " FROM notes WHERE user_id=? AND (?=TRUE OR is_private=FALSE) ORDER BY title ASC", statement -> {
+            statement.setLong(1, userId());
+            statement.setBoolean(2, includePrivate);
+        });
+    }
+
+    public List<Note> sortByDate() throws SQLException { return sortByDate(false); }
+
+    public List<Note> sortByDate(boolean includePrivate) throws SQLException {
+        return query("SELECT " + COLUMNS + " FROM notes WHERE user_id=? AND (?=TRUE OR is_private=FALSE) ORDER BY updated_at DESC", statement -> {
+            statement.setLong(1, userId());
+            statement.setBoolean(2, includePrivate);
+        });
+    }
+
+    public List<Note> findByTag(int tagId) throws SQLException { return findByTag(tagId, false); }
+
+    public List<Note> findByTag(int tagId, boolean includePrivate) throws SQLException {
+        String sql = "SELECT n." + COLUMNS.replace(",", ",n.") + " FROM notes n "
+                + "JOIN note_tags nt ON nt.note_id=n.id AND nt.user_id=? "
+                + "JOIN tags t ON t.id=nt.tag_id AND t.user_id=? "
+                + "WHERE t.id=? AND n.user_id=? AND (?=TRUE OR n.is_private=FALSE) ORDER BY n.updated_at DESC";
+        return query(sql, statement -> {
+            long id = userId();
+            statement.setLong(1, id);
+            statement.setLong(2, id);
+            statement.setInt(3, tagId);
+            statement.setLong(4, id);
+            statement.setBoolean(5, includePrivate);
+        });
+    }
+
+    public List<Note> findPrivate() throws SQLException {
+        return query("SELECT " + COLUMNS + " FROM notes WHERE is_private=TRUE AND user_id=? ORDER BY updated_at DESC",
+                statement -> statement.setLong(1, userId()));
+    }
+
+    private interface Binder { void bind(PreparedStatement statement) throws SQLException; }
+
+    private void execute(String sql, Binder binder) throws SQLException {
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            binder.bind(statement);
+            statement.executeUpdate();
+        }
+    }
+
+    private List<Note> query(String sql, Binder binder) throws SQLException {
         List<Note> notes = new ArrayList<>();
-        String pattern = "%" + keyword + "%";
-
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(SEARCH_SQL)) {
-
-            ps.setString(1, pattern);
-            ps.setString(2, pattern);
-
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    notes.add(mapRow(rs));
-                }
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            binder.bind(statement);
+            try (ResultSet results = statement.executeQuery()) {
+                while (results.next()) notes.add(map(results));
             }
         }
         return notes;
     }
 
-    /**
-     * Returns all pinned notes, most recently updated first.
-     *
-     * @return list of pinned notes
-     * @throws SQLException if the query fails
-     */
-    public List<Note> findPinned() throws SQLException {
-        return executeQuery(SELECT_PINNED_SQL);
+    private Optional<Note> queryOne(String sql, Binder binder) throws SQLException {
+        return query(sql, binder).stream().findFirst();
     }
 
-    /**
-     * Returns the N most recently updated notes.
-     *
-     * @param limit maximum number of notes to return
-     * @return list of recent notes
-     * @throws SQLException if the query fails
-     */
-    public List<Note> findRecent(int limit) throws SQLException {
-        List<Note> notes = new ArrayList<>();
+    private Note map(ResultSet result) throws SQLException {
+        int folderId = result.getInt("folder_id");
+        Integer folder = result.wasNull() ? null : folderId;
+        Note note = new Note(result.getInt("id"), result.getString("title"), result.getString("content"),
+                result.getBoolean("is_pinned"), folder, result.getTimestamp("created_at").toLocalDateTime(),
+                result.getTimestamp("updated_at").toLocalDateTime());
+        note.setPrivate(result.getBoolean("is_private"));
+        return note;
+    }
 
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(SELECT_RECENT_SQL)) {
-
-            ps.setInt(1, limit);
-
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    notes.add(mapRow(rs));
-                }
+    private void verifyFolder(Connection connection, Integer folderId) throws SQLException {
+        if (folderId == null) return;
+        try (PreparedStatement statement = connection.prepareStatement("SELECT 1 FROM folders WHERE id=? AND user_id=?")) {
+            statement.setInt(1, folderId);
+            statement.setLong(2, userId());
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) throw new SQLException("Folder does not belong to current user");
             }
         }
-        return notes;
     }
 
-    /**
-     * Returns all notes sorted alphabetically by title (A → Z).
-     *
-     * @return sorted list of notes
-     * @throws SQLException if the query fails
-     */
-    public List<Note> sortByTitle() throws SQLException {
-        return executeQuery(SELECT_SORT_TITLE_SQL);
-    }
-
-    /**
-     * Returns all notes sorted by last-updated date (newest first).
-     *
-     * @return sorted list of notes
-     * @throws SQLException if the query fails
-     */
-    public List<Note> sortByDate() throws SQLException {
-        return executeQuery(SELECT_SORT_DATE_SQL);
-    }
-
-    // ───────────────── Helper methods ─────────────────────────
-
-    /**
-     * Executes a parameterless SELECT and returns the result list.
-     * Used by queries that need no bind parameters.
-     */
-    private List<Note> executeQuery(String sql) throws SQLException {
-        List<Note> notes = new ArrayList<>();
-
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-
-            while (rs.next()) {
-                notes.add(mapRow(rs));
-            }
-        }
-        return notes;
-    }
-
-    /**
-     * Maps the current ResultSet row to a {@link Note} object.
-     *
-     * <p>Handles the nullable {@code folder_id} column: if SQL
-     * {@code NULL}, the Java field is set to {@code null}.</p>
-     */
-    private Note mapRow(ResultSet rs) throws SQLException {
-        int folderId = rs.getInt("folder_id");
-        Integer folderIdBoxed = rs.wasNull() ? null : folderId;
-
-        return new Note(
-                rs.getInt("id"),
-                rs.getString("title"),
-                rs.getString("content"),
-                rs.getBoolean("is_pinned"),
-                folderIdBoxed,
-                rs.getTimestamp("created_at").toLocalDateTime(),
-                rs.getTimestamp("updated_at").toLocalDateTime()
-        );
-    }
-
-    /**
-     * Sets an {@code INT} parameter that may be {@code null}.
-     * If the Java value is {@code null}, sends SQL {@code NULL};
-     * otherwise sends the int value.
-     *
-     * @param ps    the prepared statement
-     * @param index the parameter index (1-based)
-     * @param value the Integer value, possibly null
-     */
-    private void setNullableInt(PreparedStatement ps, int index,
-                                Integer value) throws SQLException {
-        if (value == null) {
-            ps.setNull(index, Types.INTEGER);
-        } else {
-            ps.setInt(index, value);
-        }
+    private void setInt(PreparedStatement statement, int index, Integer value) throws SQLException {
+        if (value == null) statement.setNull(index, Types.INTEGER);
+        else statement.setInt(index, value);
     }
 }

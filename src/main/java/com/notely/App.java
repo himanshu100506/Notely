@@ -1,34 +1,18 @@
 package com.notely;
 
-import com.notely.controller.MainController;
+import com.notely.controller.LoginView;
+import com.notely.dao.DatabaseConnection;
+import com.notely.dao.SchemaMigrator;
 import javafx.application.Application;
-import javafx.scene.Scene;
+import javafx.scene.control.Alert;
 import javafx.stage.Stage;
+import java.sql.Connection;
 
 public class App extends Application {
-
-    private static final double WINDOW_WIDTH = 1000;
-    private static final double WINDOW_HEIGHT = 650;
-
-    @Override
-    public void start(Stage primaryStage) {
-        MainController controller = new MainController();
-        controller.initialize();
-
-        Scene scene = new Scene(controller.getRoot(), WINDOW_WIDTH, WINDOW_HEIGHT);
-        scene.getStylesheets().add(
-                getClass().getResource("css/style.css").toExternalForm());
-
-        primaryStage.setTitle("Notely — Personal Knowledge Base");
-        primaryStage.setScene(scene);
-        primaryStage.setMinWidth(800);
-        primaryStage.setMinHeight(500);
-        primaryStage.show();
-
-        controller.applyStartupTheme();
-    }
-
-    public static void main(String[] args) {
-        launch(args);
-    }
+ @Override public void start(Stage stage) {
+  try{DatabaseConnection.loadConfigOrThrow();try(Connection c=DatabaseConnection.getConnection()){SchemaMigrator.migrate(c);}}
+  catch(Exception e){System.err.println("Notely startup database failure: "+e.getMessage());Alert a=new Alert(Alert.AlertType.ERROR,"Notely could not connect to or migrate its database. Check db.properties and database availability.");a.setHeaderText("Database unavailable");a.showAndWait();stage.close();return;}
+  new LoginView(stage).show();
+ }
+ public static void main(String[] args){launch(args);}
 }

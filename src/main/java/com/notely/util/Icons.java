@@ -106,6 +106,16 @@ public final class Icons {
 
     // ──────────────── Factory Methods ────────────────────────
 
+    public static final String LOCK =
+            "M18 8h-1V6a5 5 0 0 0-10 0v2H6c-1.1 0-2 .9-2 2v10c0 "
+          + "1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 "
+          + "6a3 3 0 0 1 6 0v2H9zm3 11a2 2 0 1 1 0-4 2 2 0 0 1 0 4z";
+
+    public static final String LOGOUT =
+            "M10.09 15.59 11.5 17l5-5-5-5-1.41 1.41L11.67 11H3v2h8.67z"
+          + "M19 3h-8c-1.1 0-2 .9-2 2v3h2V5h8v14h-8v-3H9v3c0 1.1 "
+          + ".9 2 2 2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z";
+
     public static Region icon(String svgPathData, double size) {
         SVGPath shape = new SVGPath();
         shape.setContent(svgPathData);
@@ -130,6 +140,8 @@ public final class Icons {
     public static Region folder()         { return icon(FOLDER); }
     public static Region tag()            { return icon(TAG); }
     public static Region settings()       { return icon(SETTINGS); }
+    public static Region lock()           { return icon(LOCK); }
+    public static Region logout()         { return icon(LOGOUT); }
     public static Region plus()           { return icon(PLUS); }
     public static Region pin()            { return icon(PIN); }
     public static Region back()           { return icon(BACK); }
